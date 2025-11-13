@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="vi" class="h-full bg-gray-100">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản Lý Hồ Bơi HBA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Thư viện SheetJS (xlsx) để Import/Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Ẩn các tab và nút phân quyền ban đầu */
+        .admin-only {
+            display: none;
+        }
+
+        /* Spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #09f;
+            animation: spin 1s ease infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Lớp cho modal */
+        .modal {
+            transition: opacity 0.25s ease;
+        }
+
+        /* CSS cho bản in BÁO CÁO */
+        @media print {
+            body.print-bao-cao * {
+                visibility: hidden;
+            }
+            .print-section,
+            .print-section * {
+                visibility: visible;
+            }
+            .print-section {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                padding: 20px;
+            }
+            .no-print,
+            .no-print * {
+                display: none !important;
+            }
+            table {
+                border-collapse: collapse !important;
+                width: 100% !important;
+            }
+            th, td {
+                border: 1px solid #ccc !important;
+                padding: 8px !important;
+            }
+            th {
+                background-color: #f2f2f2 !important;
+            }
+        }
+        
+        /* CSS cho bản in PHIẾU */
+        @media print {
+            body.print-phieu * {
+                visibility: hidden;
+            }
+            #print-phieu-section, #print-phieu-section * {
+                visibility: visible;
+            }
+            #print-phieu-section {
+                position: absolute;
+                left: 20px;
+                top: 20px;
+                width: calc(100% - 40px);
+                font-family: 'Arial', sans-serif;
+            }
+        }
+    </style>
+</head>
+
+<body class="h-full font-sans antialiased text-gray-800">
+
+    <!-- 1. MÀN HÌNH ĐĂNG NHẬP -->
+    <div id="login-screen" class="fixed inset-0 bg-gray-200 z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-lg shadow-xl p-8">
+            <h2 class="text-2xl font-bold text-center text-blue-600 mb-2">HBA Pool Manager</h2>
+            <p class="text-xs text-center text-gray-500 mb-6">Đang kết nối tới Project ID: <span id="project-id-display" class="font-medium text-red-600">Đang tải...</span></p>
+            <form id="login-form">
+                <div class="mb-4">
+                    <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" id="email" name="email" required
+                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="mb-6">
+                    <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Mật khẩu</label>
+                    <input type="password" id="password" name="password" required
+                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <button type="submit" id="btn-login"
+                    class="w-full bg-blue-600 text-white p-2 rounded-md font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center">
+                    Đăng nhập
+                </button>
+                <div id="login-error" class="text-red-500 text-sm mt-4 text-center"></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. GIAO DIỆN CHÍNH (Bị ẩn ban đầu) -->
+    <div id="main-app" class="hidden h-full">
+        <!-- Header -->
+        <header class="bg-white shadow-md no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-16">
+                    <h1 class="text-2xl font-bold text-blue-600">HBA Pool Manager</h1>
+                    <div class="flex items-center space-x-4">
+                        <span id="user-email-display" class="text-sm text-gray-600"></span>
+                        <span id="user-id-display" class="text-xs text-gray-400"></span>
+                        <button id="btn-logout"
+                            class="text-sm text-red-500 hover:text-red-700 font-medium">Đăng xuất</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Tab Điều Hướng -->
+        <nav class="bg-white shadow-sm no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex border-b border-gray-200">
+                    <button data-tab="tab-ghidanh"
+                        class="tab-btn px-4 py-3 border-b-2 border-blue-500 text-blue-600 font-medium">Ghi Danh</button>
+                    <button data-tab="tab-hlv"
+                        class="tab-btn admin-only px-4 py-3 border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium">Quản
+                        Lý HLV</button>
+                    <button data-tab="tab-baocao"
+                        class="tab-btn admin-only px-4 py-3 border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium">Báo
+                        Cáo Doanh Thu</button>
+                    <button data-tab="tab-import"
+                        class="tab-btn admin-only px-4 py-3 border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium">Import
+                        Dữ Liệu</button>
+                    <button data-tab="tab-caidat"
+                        class="tab-btn admin-only px-4 py-3 border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium">Cài
+                        Đặt</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Nội dung các Tab -->
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+            <!-- TAB GHI DANH -->
+            <div id="tab-ghidanh" class="tab-content active-tab">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Cột Form -->
+                    <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow">
+                        <h2 class="text-xl font-semibold mb-5">Phiếu Ghi Danh Học Viên</h2>
+                        <form id="ghiDanhForm" class="space-y-4">
+                            <!-- Hàng 1 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="tenHV" class="block text-sm font-medium text-gray-700">Họ tên học
+                                        viên</label>
+                                    <input type="text" id="tenHV" name="tenHV" required
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                        placeholder="Nhập đầy đủ họ và tên">
+                                </div>
+                                <div>
+                                    <label for="dienThoai" class="block text-sm font-medium text-gray-700">Điện
+                                        thoại</label>
+                                    <input type="tel" id="dienThoai" name="dienThoai"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                        placeholder="SĐT Ba/Mẹ hoặc HV">
+                                </div>
+                            </div>
+                            <!-- Hàng 2 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="maTheHV" class="block text-sm font-medium text-gray-700">Mã Thẻ
+                                        HV</label>
+                                    <input type="text" id="maTheHV" name="maTheHV"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                        placeholder="Nhập Mã QR trên thẻ màu xanh">
+                                </div>
+                                <div>
+                                    <label for="soPhieuThu" class="block text-sm font-medium text-gray-700">Số Phiếu
+                                        Thu</label>
+                                    <input type="text" id="soPhieuThu" name="soPhieuThu"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                        placeholder="Nhập số phiếu thu">
+                                </div>
+                            </div>
+                            <!-- Hàng 3 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="goiHoc" class="block text-sm font-medium text-gray-700">Gói học</label>
+                                    <select id="goiHoc" name="goiHoc" required
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <option value="">-- Chọn gói học --</option>
+                                        <option value="12b">Gói 12 buổi (1.500.000)</option>
+                                        <option value="24b">Gói 24 buổi (3.000.000)</option>
+                                        <option value="khac">Gói khác (Tự nhập)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="caHoc" class="block text-sm font-medium text-gray-700">Ca học</label>
+                                    <select id="caHoc" name="caHoc" required
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <option value="">-- Chọn ca học --</option>
+                                        <option value="Sang">Sáng (T2-CN: 6:00 - 11:00)</option>
+                                        <option value="Chieu">Chiều (T2-CN: 14:00 - 19:00)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <!-- Hàng 4 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="nhomTuoi" class="block text-sm font-medium text-gray-700">Nhóm
+                                        tuổi</label>
+                                    <select id="nhomTuoi" name="nhomTuoi" required
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <option value="">-- Chọn nhóm tuổi --</option>
+                                        <option value="6-8">6 đến 8 tuổi</option>
+                                        <option value="Tren8">Trên 8 tuổi</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="loaiHD" class="block text-sm font-medium text-gray-700">Loại Hợp
+                                        đồng</label>
+                                    <select id="loaiHD" name="loaiHD"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <option value="Thuong">Thường (Chia lượt HLV)</option>
+                                        <option value="DacBiet">Đặc Biệt (Không chia lượt)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <!-- HLV Chỉ định -->
+                            <div class="admin-only pt-2">
+                                <label class="flex items-center space-x-2">
+                                    <input type="checkbox" id="chk-chi-dinh" class="rounded h-4 w-4 text-blue-600 focus:ring-blue-500">
+                                    <span class="text-sm font-medium text-gray-700">Chỉ định HLV thủ công (Admin)</span>
+                                </label>
+                                <div id="chi-dinh-container" class="hidden mt-2">
+                                    <label for="hlvChiDinh" class="block text-sm font-medium text-gray-700">Chọn HLV</label>
+                                    <select id="hlvChiDinh" name="hlvChiDinh" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <!-- Tải HLV bằng JS -->
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Box Tự động -->
+                            <div id="hlv-auto-box"
+                                class="bg-blue-50 border border-blue-200 p-4 rounded-md space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-sm font-medium text-gray-700">HLV Được Gán (Tự động):</span>
+                                    <span id="hlvTuDong" class="text-lg font-bold text-blue-600">Vui lòng chọn Ca
+                                        Học</span>
+                                </div>
+                                <div class="flex justify-between items-center text-green-600">
+                                    <span class="text-sm font-medium">Học Phí (Tự động):</span>
+                                    <span id="hocPhiTuDong" class="text-lg font-bold">0 VNĐ</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Hàng 5 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="hocPhi" class="block text-sm font-medium text-gray-700">Nhập Học Phí
+                                        (Gói Khác)</label>
+                                    <input type="number" id="hocPhi" name="hocPhi"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-gray-100"
+                                        placeholder="Tự động theo Gói học" disabled>
+                                </div>
+                                <div>
+                                    <label for="thanhToan" class="block text-sm font-medium text-gray-700">Hình thức
+                                        Thanh toán</label>
+                                    <select id="thanhToan" name="thanhToan"
+                                        class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                        <option value="TienMat">Tiền Mặt</option>
+                                        <option value="ChuyenKhoan">Chuyển Khoản</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <!-- Hàng 6 -->
+                            <div>
+                                <label for="ghiChu" class="block text-sm font-medium text-gray-700">Ghi Chú</label>
+                                <input type="text" id="ghiChu" name="ghiChu"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                    placeholder="Lý do thu khác, ghi chú thêm...">
+                            </div>
+
+                            <!-- Hàng Nút Bấm -->
+                            <div class="flex items-center space-x-3 pt-4">
+                                <button type="submit" id="btn-submit-ghidanh"
+                                    class="flex-1 bg-blue-600 text-white p-3 rounded-md font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center space-x-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+                                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-11.25a.75.75 0 00-1.5 0v2.5h-2.5a.75.75 0 000 1.5h2.5v2.5a.75.75 0 001.5 0v-2.5h2.5a.75.75 0 000-1.5h-2.5v-2.5z" clip-rule="evenodd" />
+                                    </svg>
+                                    <span>Ghi Danh</span>
+                                </button>
+                                <button type="button" id="btn-print-phieu"
+                                    class="flex-1 bg-gray-500 text-white p-3 rounded-md font-semibold hover:bg-gray-600 transition-colors flex items-center justify-center space-x-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+                                      <path fill-rule="evenodd" d="M5 2.75C5 1.784 5.784 1 6.75 1h6.5c.966 0 1.75.784 1.75 1.75v3.552c.377.046.752.097 1.126.153A2.212 2.212 0 0118 8.653v4.097A2.25 2.25 0 0115.75 15h-.241l.001.002.001.002a.75.75 0 01-.712.518H5.202a.75.75 0 01-.712-.518l.001-.002.001-.002H4.25A2.25 2.25 0 012 12.75V8.653c0-.909.547-1.72.138-2.148A2.212 2.212 0 013.874 6.46l1.126-.153V2.75zM6.5 2.5a.25.25 0 00-.25.25v3.36l-1.126.153C4.24 6.37 3.75 7.009 3.75 7.75v5a.75.75 0 00.75.75h10.5a.75.75 0 00.75-.75v-5c0-.74-.49-1.379-1.374-1.487l-1.126-.153V2.75a.25.25 0 00-.25-.25h-6.5zM4.75 9.5a.75.75 0 000 1.5h10.5a.75.75 0 000-1.5H4.75z" clip-rule="evenodd" />
+                                      <path d="M7 16.25a.75.75 0 000 1.5h6a.75.75 0 000-1.5H7z" />
+                                    </svg>
+                                    <span>In Phiếu</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Cột Thông tin nhanh & Ghi danh trong ngày -->
+                    <div class="space-y-6">
+                        <!-- Thông Kê Nhanh -->
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-4">Thông Kê Nhanh</h3>
+                            <div class="space-y-3">
+                                <div
+                                    class="bg-blue-100 border border-blue-200 p-3 rounded-md flex justify-between items-center">
+                                    <span class="font-medium text-blue-700">HV Mới Hôm Nay:</span>
+                                    <span id="stat-hv-homnay" class="font-bold text-lg text-blue-700">0</span>
+                                </div>
+                                <div
+                                    class="bg-green-100 border border-green-200 p-3 rounded-md flex justify-between items-center">
+                                    <span class="font-medium text-green-700">HV Mới Tuần Này:</span>
+                                    <span id="stat-hv-tuannay" class="font-bold text-lg text-green-700">0</span>
+                                </div>
+                                <div
+                                    class="bg-purple-100 border border-purple-200 p-3 rounded-md flex justify-between items-center">
+                                    <span class="font-medium text-purple-700">HV Mới Tháng Này:</span>
+                                    <span id="stat-hv-thangnay" class="font-bold text-lg text-purple-700">0</span>
+                                </div>
+                                <div
+                                    class="bg-yellow-100 border border-yellow-200 p-3 rounded-md flex justify-between items-center">
+                                    <span class="font-medium text-yellow-700">Doanh Thu Hôm Nay:</span>
+                                    <span id="stat-dt-homnay" class="font-bold text-lg text-yellow-700">0 VNĐ</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Ghi Danh Trong Ngày -->
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-lg font-semibold">Ghi Danh Trong Ngày</h3>
+                                <button id="btn-export-today"
+                                    class="bg-green-600 text-white px-3 py-1 rounded-md text-sm font-semibold hover:bg-green-700">Export
+                                    Excel</button>
+                            </div>
+                            <div class="overflow-x-auto max-h-80">
+                                <table class="min-w-full text-sm">
+                                    <thead class="bg-gray-100">
+                                        <tr>
+                                            <th class="p-2 text-left font-semibold">Tên HV</th>
+                                            <th class="p-2 text-left font-semibold">Học Phí</th>
+                                            <th class="p-2 text-left font-semibold">HLV</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="today-table-body">
+                                        <tr>
+                                            <td colspan="3" class="p-4 text-center text-gray-500">Chưa có HV mới hôm
+                                                nay.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB QUẢN LÝ HLV -->
+            <div id="tab-hlv" class="tab-content hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Form Thêm/Sửa HLV -->
+                    <div class="md:col-span-1 bg-white p-6 rounded-lg shadow h-fit">
+                        <h2 class="text-xl font-semibold mb-5">Quản Lý HLV</h2>
+                        <form id="hlvForm" class="space-y-4">
+                            <input type="hidden" id="hlvId" name="hlvId">
+                            <div>
+                                <label for="hlvTen" class="block text-sm font-medium text-gray-700">Tên HLV</label>
+                                <input type="text" id="hlvTen" name="hlvTen" required
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                    placeholder="Thầy Nguyễn Văn A">
+                            </div>
+                            <div>
+                                <label for="hlvCaDay" class="block text-sm font-medium text-gray-700">Ca Dạy</label>
+                                <select id="hlvCaDay" name="hlvCaDay" required
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                    <option value="Sang">Sáng</option>
+                                    <option value="Chieu">Chiều</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="hlvUuTien" class="block text-sm font-medium text-gray-700">Thứ Tự Ưu
+                                    Tiên</label>
+                                <input type="number" id="hlvUuTien" name="hlvUuTien" required value="1" min="1"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                    placeholder="Số càng nhỏ, ưu tiên càng cao">
+                            </div>
+                            <div class="flex space-x-2">
+                                <button type="submit" id="btn-submit-hlv"
+                                    class="flex-1 bg-green-600 text-white p-2 rounded-md font-semibold hover:bg-green-700">Thêm/Cập
+                                    nhật HLV</button>
+                                <button type="button" id="btn-cancel-edit"
+                                    class="hidden bg-gray-300 text-gray-700 p-2 rounded-md font-semibold hover:bg-gray-400">Hủy</button>
+                            </div>
+                        </form>
+                    </div>
+                    <!-- Bảng Danh Sách HLV -->
+                    <div class="md:col-span-2 bg-white p-6 rounded-lg shadow">
+                        <h2 class="text-xl font-semibold mb-5">Danh Sách Huấn Luyện Viên</h2>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="p-2 text-left font-semibold">Tên HLV</th>
+                                        <th class="p-2 text-left font-semibold">Ca Dạy</th>
+                                        <th class="p-2 text-left font-semibold">Ưu Tiên</th>
+                                        <th class="p-2 text-left font-semibold">Số HV Đang Dạy</th>
+                                        <th class="p-2 text-left font-semibold">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hlv-table-body">
+                                    <tr>
+                                        <td colspan="5" class="p-4 text-center text-gray-500">Chưa có HLV.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB BÁO CÁO DOANH THU -->
+            <div id="tab-baocao" class="tab-content hidden print-section">
+                <div class="bg-white p-6 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-5 no-print">Báo Cáo Doanh Thu (Admin)</h2>
+                    <!-- Form Lọc -->
+                    <form id="reportForm"
+                        class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-5 gap-4 items-end mb-5 no-print">
+                        <div>
+                            <label for="reportType" class="block text-sm font-medium text-gray-700">Loại Báo Cáo</label>
+                            <select id="reportType" name="reportType"
+                                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                <option value="today">Hôm Nay</option>
+                                <option value="month">Theo Tháng</option>
+                                <option value="date">Theo Ngày Cụ Thể</option>
+                                <option value="range">Theo Khoảng Thời Gian</option>
+                            </select>
+                        </div>
+                        <!-- Bộ lọc động -->
+                        <div id="filter-month" class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="reportMonth"
+                                    class="block text-sm font-medium text-gray-700">Tháng</label>
+                                <select id="reportMonth" name="reportMonth"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 bg-white">
+                                    <!-- JS Tự động thêm 12 tháng -->
+                                </select>
+                            </div>
+                            <div>
+                                <label for="reportYear" class="block text-sm font-medium text-gray-700">Năm</label>
+                                <input type="number" id="reportYear" name="reportYear"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                    value="2024">
+                            </div>
+                        </div>
+                        <div id="filter-date" class="hidden">
+                            <label for="reportDate" class="block text-sm font-medium text-gray-700">Chọn Ngày</label>
+                            <input type="date" id="reportDate" name="reportDate"
+                                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div id="filter-range" class="hidden grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="reportStart"
+                                    class="block text-sm font-medium text-gray-700">Từ Ngày</label>
+                                <input type="date" id="reportStart" name="reportStart"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label for="reportEnd" class="block text-sm font-medium text-gray-700">Đến Ngày</label>
+                                <input type="date" id="reportEnd" name="reportEnd"
+                                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                            </div>
+                        </div>
+
+                        <!-- Nút Bấm -->
+                        <div class="lg:col-span-2 flex items-end space-x-2">
+                            <button type="submit" id="btn-view-report"
+                                class="bg-blue-600 text-white p-2 rounded-md font-semibold hover:bg-blue-700 h-10 px-4">Xem
+                                Báo Cáo</button>
+                            <!-- Tác vụ khác -->
+                            <div class="relative">
+                                <button type="button" id="btn-export-report" class="bg-green-600 text-white p-2 rounded-md font-semibold hover:bg-green-700 h-10 w-10 flex items-center justify-center" title="Xuất Excel">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+                                        <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
+                                        <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="relative">
+                                <button type="button" id="btn-print-report" class="bg-gray-500 text-white p-2 rounded-md font-semibold hover:bg-gray-600 h-10 w-10 flex items-center justify-center" title="In Báo Cáo">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+                                      <path fill-rule="evenodd" d="M5 2.75C5 1.784 5.784 1 6.75 1h6.5c.966 0 1.75.784 1.75 1.75v3.552c.377.046.752.097 1.126.153A2.212 2.212 0 0118 8.653v4.097A2.25 2.25 0 0115.75 15h-.241l.001.002.001.002a.75.75 0 01-.712.518H5.202a.75.75 0 01-.712-.518l.001-.002.001-.002H4.25A2.25 2.25 0 012 12.75V8.653c0-.909.547-1.72.138-2.148A2.212 2.212 0 013.874 6.46l1.126-.153V2.75zM6.5 2.5a.25.25 0 00-.25.25v3.36l-1.126.153C4.24 6.37 3.75 7.009 3.75 7.75v5a.75.75 0 00.75.75h10.5a.75.75 0 00.75-.75v-5c0-.74-.49-1.379-1.374-1.487l-1.126-.153V2.75a.25.25 0 00-.25-.25h-6.5zM4.75 9.5a.75.75 0 000 1.5h10.5a.75.75 0 000-1.5H4.75z" clip-rule="evenodd" />
+                                      <path d="M7 16.25a.75.75 0 000 1.5h6a.75.75 0 000-1.5H7z" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                    
+                    <!-- Tiêu đề báo cáo (cho in ấn) -->
+                    <h2 id="report-title-print" class="text-2xl font-bold text-center mb-4" style="visibility: hidden; margin-top: 20px;">BÁO CÁO DOANH THU</h2>
+
+                    <!-- Bảng Báo Cáo -->
+                    <div id="report-table-container" class="overflow-x-auto mt-6">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="p-2 text-left font-semibold">HLV Phụ Trách</th>
+                                    <th class="p-2 text-left font-semibold">Tổng HV Mới</th>
+                                    <th class="p-2 text-right font-semibold">Tổng Doanh Thu (100%)</th>
+                                    <th id="th-hba" class="p-2 text-right font-semibold">HBA Nhận (60%)</th>
+                                    <th id="th-hlv" class="p-2 text-right font-semibold">Tổng Hoa Hồng HLV (40%)</th>
+                                    <th id="th-thue" class="p-2 text-right font-semibold">Thuế TNCN (10%)</th>
+                                    <th class="p-2 text-right font-semibold">HLV Thực Nhận</th>
+                                </tr>
+                            </thead>
+                            <tbody id="report-table-body">
+                                <tr>
+                                    <td colspan="7" class="p-4 text-center text-gray-500">Vui lòng chọn bộ lọc và nhấn
+                                        "Xem Báo Cáo".</td>
+                                </tr>
+                            </tbody>
+                            <tfoot id="report-table-foot" class="bg-gray-200 font-bold">
+                                <!-- Dòng Tổng cộng sẽ được thêm bằng JS -->
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB IMPORT DỮ LIỆU -->
+            <div id="tab-import" class="tab-content hidden">
+                <div class="bg-white p-6 rounded-lg shadow max-w-2xl mx-auto">
+                    <h2 class="text-xl font-semibold mb-5">Import Dữ Liệu Học Viên (Admin)</h2>
+                    <p class="text-sm text-gray-600 mb-4">
+                        Chọn file Excel (.xlsx, .xls) để import hàng loạt.
+                    </p>
+                    <div class="mb-4">
+                        <label for="fileImport" class="block text-sm font-medium text-gray-700 mb-2">Chọn file
+                            Excel (.xlsx, .xls)</label>
+                        <input type="file" id="fileImport" name="fileImport" accept=".xlsx, .xls"
+                            class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    </div>
+                    
+                    <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 p-3 rounded-md text-sm mb-4">
+                        <strong>Lưu ý:</strong> Dữ liệu import sẽ được gán HLV dựa trên cột `hlvPhuTrach` (tên HLV) HOẶC ưu tiên Vòng 3 nếu cột đó trống.
+                        <br>
+                        Các cột bắt buộc: <strong>tenHV, goiHoc, hocPhi, caHoc, nhomTuoi</strong>.
+                        <br>
+                        Các cột tùy chọn: <strong>hlvPhuTrach, ghiChu, dienThoai, maTheHV, soPhieuThu, loaiHD, thanhToan</strong>.
+                    </div>
+
+                    <button id="btn-start-import"
+                        class="w-full bg-purple-600 text-white p-3 rounded-md font-semibold hover:bg-purple-700 transition-colors flex items-center justify-center space-x-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-11.25a.75.75 0 00-1.5 0v2.5h-2.5a.75.75 0 000 1.5h2.5v2.5a.75.75 0 001.5 0v-2.5h2.5a.75.75 0 000-1.5h-2.5v-2.5z" clip-rule="evenodd" />
+                        </svg>
+                        <span>Bắt đầu Import</span>
+                    </button>
+                    
+                    <div id="import-log" class="mt-4 p-4 bg-gray-100 rounded-md max-h-60 overflow-y-auto text-sm hidden">
+                        <!-- Log kết quả import -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB CÀI ĐẶT -->
+            <div id="tab-caidat" class="tab-content hidden">
+                <div class="bg-white p-6 rounded-lg shadow max-w-2xl mx-auto">
+                    <h2 class="text-xl font-semibold mb-5">Cài Đặt Tỷ Lệ Doanh Thu (Admin)</h2>
+                    <form id="settingsForm" class="space-y-4">
+                        <div>
+                            <label for="setting-hba" class="block text-sm font-medium text-gray-700">Tỷ lệ HBA Nhận (%)</label>
+                            <input type="number" id="setting-hba" name="setting-hba" min="0" max="100" required
+                                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                placeholder="Ví dụ: 60">
+                        </div>
+                        <div>
+                            <label for="setting-hlv" class="block text-sm font-medium text-gray-700">Tỷ lệ Tổng Hoa Hồng HLV (%)</label>
+                            <input type="number" id="setting-hlv" name="setting-hlv" min="0" max="100" required
+                                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                placeholder="Ví dụ: 40">
+                        </div>
+                         <div>
+                            <label for="setting-thue" class="block text-sm font-medium text-gray-700">Thuế TNCN (trừ vào Hoa Hồng HLV) (%)</label>
+                            <input type="number" id="setting-thue" name="setting-thue" min="0" max="100" required
+                                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                                placeholder="Ví dụ: 10">
+                        </div>
+                        <button type="submit" id="btn-save-settings"
+                            class="w-full bg-blue-600 text-white p-2 rounded-md font-semibold hover:bg-blue-700">Lưu
+                            Cài Đặt</button>
+                    </form>
+                </div>
+            </div>
+
+        </main>
+    </div>
+    
+    <!-- Modal Thông Báo -->
+    <div id="modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4 modal hidden" style="opacity: 0;">
+        <div id="modal-content" class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md transform scale-95 transition-all">
+            <h3 id="modal-title" class="text-xl font-semibold mb-4">Thông Báo</h3>
+            <p id="modal-message" class="text-gray-700 mb-6"></p>
+            <div class="flex justify-end">
+                <button id="modal-close" class="bg-blue-600 text-white px-4 py-2 rounded-md font-semibold hover:bg-blue-700">Đã hiểu</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white bg-opacity-75 z-[60] flex items-center justify-center hidden">
+        <div class="spinner"></div>
+    </div>
+    
+    <!-- Khu vực in phiếu (ẩn) -->
+    <div id="print-phieu-section" class="hidden">
+        <h1 style="text-align: center; font-size: 24px; font-weight: bold; margin-bottom: 20px;">PHIẾU THU</h1>
+        <p style="text-align: center; margin-bottom: 20px;">Ngày: <span id="print-ngay"></span></p>
+        <div style="font-size: 16px; line-height: 1.8;">
+            <p><strong>Họ tên học viên:</strong> <span id="print-ten"></span></p>
+            <p><strong>Số điện thoại:</strong> <span id="print-sdt"></span></p>
+            <p><strong>Gói học:</strong> <span id="print-goi"></span></p>
+            <p><strong>Ca học:</strong> <span id="print-ca"></span></p>
+            <p><strong>Nhóm tuổi:</strong> <span id="print-tuoi"></span></p>
+            <p><strong>HLV Phụ trách:</strong> <span id="print-hlv"></span></p>
+            <p><strong>Học phí:</strong> <span id="print-hocphi" style="font-size: 18px; font-weight: bold;"></span></p>
+            <p><strong>Hình thức thanh toán:</strong> <span id="print-hinhthuc"></span></p>
+            <p><strong>Số phiếu thu:</strong> <span id="print-sophieu"></span></p>
+            <p><strong>Ghi chú:</strong> <span id="print-ghichu"></span></p>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 50px; font-weight: bold; text-align: center;">
+            <p>Người nộp tiền</p>
+            <p>Người thu tiền</p>
+        </div>
+    </div>
+
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            signInWithEmailAndPassword,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            setLogLevel,
+            doc,
+            getDoc,
+            addDoc,
+            setDoc,
+            updateDoc,
+            deleteDoc,
+            onSnapshot,
+            collection,
+            query,
+            where,
+            getDocs,
+            Timestamp,
+            writeBatch
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // === KHỞI TẠO FIREBASE ===
+        // ***** GIẢI QUYẾT VẤN ĐỀ CANVAS *****
+        // Chúng ta sẽ ghi đè (hardcode) cấu hình của BẠN vào đây.
+        // Điều này bỏ qua config 'bard-frontend' sai của môi trường Canvas.
+        const firebaseConfig = {
+          apiKey: "AIzaSyCwoD0jAQIMdrLk4JUKSk-pvGE5wa8DYTk",
+          authDomain: "quan-ly-hoc-boi-q6-v2.firebaseapp.com",
+          projectId: "quan-ly-hoc-boi-q6-v2",
+          storageBucket: "quan-ly-hoc-boi-q6-v2.firebasestorage.app",
+          messagingSenderId: "714710782635",
+          appId: "1:714710782635:web:fc9c15a992a7c0527dddee"
+        };
+        // Lấy appId từ config, vì đây là đường dẫn lưu data
+        const appId = firebaseConfig.appId || 'default-app-id'; 
+
+        // Hiển thị Project ID lên màn hình Login để xác nhận
+        const projectIdDisplay = document.getElementById('project-id-display');
+        if (projectIdDisplay) {
+            projectIdDisplay.textContent = firebaseConfig.projectId || "Không tìm thấy";
+        }
+
+        // === BIẾN TOÀN CỤC ===
+        let app, auth, db;
+        let currentUserId = null;
+        let currentUserRole = null; // 'admin' or 'letan'
+        let currentHLVId = null; // Dùng cho form HLV
+        
+        let globalHlvList = []; // Cache HLV
+        let globalHocVienList = []; // Cache Học Viên (active)
+        let globalSettings = { hba: 60, hlv: 40, thue: 10 }; // Mặc định
+
+        // Bọc toàn bộ logic trong hàm main()
+        function main() {
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                setLogLevel('Debug'); // Bật log chi tiết của Firestore
+                console.log("Firebase đã khởi tạo thành công với Project ID:", firebaseConfig.projectId);
+            } catch (error) {
+                console.error("Lỗi khởi tạo Firebase:", error);
+                showModal("Lỗi nghiêm trọng", `Không thể khởi tạo Firebase: ${error.message}`);
+                return; // Dừng lại nếu khởi tạo lỗi
+            }
+
+            // === CÁC BIẾN DOM ===
+            const loginScreen = document.getElementById('login-screen');
+            const mainApp = document.getElementById('main-app');
+            const loginForm = document.getElementById('login-form');
+            const loginError = document.getElementById('login-error');
+            const btnLogout = document.getElementById('btn-logout');
+            const userEmailDisplay = document.getElementById('user-email-display');
+            const userIdDisplay = document.getElementById('user-id-display');
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const ghiDanhForm = document.getElementById('ghiDanhForm');
+            const hlvForm = document.getElementById('hlvForm');
+            const reportForm = document.getElementById('reportForm');
+            const settingsForm = document.getElementById('settingsForm');
+
+            // === HÀM UTILITY ===
+
+            // Định dạng tiền tệ
+            const formatCurrency = (value) => {
+                if (isNaN(value)) value = 0;
+                return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+            };
+
+            // Định dạng ngày
+            const formatDate = (timestamp) => {
+                if (!timestamp) return 'N/A';
+                return timestamp.toDate().toLocaleDateString('vi-VN', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric'
+                });
+            };
+            
+            // Lấy ngày hôm nay (Việt Nam)
+            const getVNToday = () => {
+                const now = new Date();
+                const offset = 7 * 60; // Offset cho +07:00
+                const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+                return new Date(utc + (offset * 60000));
+            }
+
+            // Hiện/Ẩn loading
+            const showLoading = (show) => {
+                loadingOverlay.classList.toggle('hidden', !show);
+            };
+
+            // Hiện Modal thông báo
+            const showModal = (title, message) => {
+                document.getElementById('modal-title').textContent = title;
+                document.getElementById('modal-message').innerHTML = message; // Dùng innerHTML để render <br>
+                const modal = document.getElementById('modal');
+                modal.classList.remove('hidden');
+                setTimeout(() => modal.style.opacity = '1', 10);
+                document.getElementById('modal-content').style.transform = 'scale(1)';
+            };
+
+            // Đóng Modal
+            document.getElementById('modal-close').addEventListener('click', () => {
+                const modal = document.getElementById('modal');
+                modal.style.opacity = '0';
+                document.getElementById('modal-content').style.transform = 'scale(0.95)';
+                setTimeout(() => modal.classList.add('hidden'), 250);
+            });
+
+            // === QUẢN LÝ XÁC THỰC (AUTH) ===
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    // Đã đăng nhập
+                    currentUserId = user.uid;
+                    userEmailDisplay.textContent = user.email;
+                    userIdDisplay.textContent = `UID: ${user.uid}`;
+                    
+                    // Lấy quyền (role) của user
+                    await fetchUserRole(user.uid);
+                    
+                    // Ẩn màn hình login, hiện app
+                    loginScreen.classList.add('hidden');
+                    mainApp.classList.remove('hidden');
+
+                    // Áp dụng phân quyền
+                    applyRoles();
+
+                    // Tải dữ liệu cần thiết
+                    loadInitialData();
+
+                } else {
+                    // Đã đăng xuất
+                    currentUserId = null;
+                    currentUserRole = null;
+                    
+                    // Hiện màn hình login, ẩn app
+                    loginScreen.classList.remove('hidden');
+                    mainApp.classList.add('hidden');
+                }
+            });
+
+            // Hàm lấy Role
+            const fetchUserRole = async (uid) => {
+                try {
+                    // Đường dẫn tới document role
+                    const roleDocRef = doc(db, "user_roles", uid);
+                    const docSnap = await getDoc(roleDocRef);
+
+                    if (docSnap.exists() && docSnap.data().role) {
+                        currentUserRole = docSnap.data().role;
+                    } else {
+                        console.warn(`Không tìm thấy role cho user ${uid}. Mặc định gán là 'letan'.`);
+                        currentUserRole = 'letan'; // Mặc định an toàn
+                    }
+                    console.log("User Role:", currentUserRole);
+                } catch (error) {
+                    console.error("Lỗi khi lấy role:", error);
+                    currentUserRole = 'letan'; // Mặc định an toàn
+                    showModal("Lỗi Phân Quyền", "Không thể xác định quyền của bạn. Hệ thống sẽ hoạt động ở chế độ Lễ tân.");
+                }
+            };
+
+            // Hàm áp dụng phân quyền
+            const applyRoles = () => {
+                const isAdmin = (currentUserRole === 'admin');
+                
+                document.querySelectorAll('.admin-only').forEach(el => {
+                    el.style.display = isAdmin ? 'block' : 'none'; // 'block' hoặc 'flex' tùy element
+                });
+                
+                // Điều chỉnh layout tab cho admin
+                 document.querySelectorAll('.tab-btn.admin-only').forEach(el => {
+                    el.style.display = isAdmin ? 'inline-block' : 'none';
+                });
+                
+                // Ẩn nút chỉ định HLV nếu là Lễ tân
+                const chkChiDinh = document.querySelector('input[id="chk-chi-dinh"]');
+                if (chkChiDinh && chkChiDinh.parentElement && chkChiDinh.parentElement.parentElement) {
+                     chkChiDinh.parentElement.parentElement.style.display = isAdmin ? 'block' : 'none';
+                }
+                
+                // Nếu là Lễ tân, đảm bảo tab Ghi Danh luôn active
+                if (!isAdmin) {
+                    switchTab('tab-ghidanh');
+                }
+            };
+
+            // Xử lý Đăng nhập
+            loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = loginForm.email.value;
+                const password = loginForm.password.value;
+                loginError.textContent = '';
+                showLoading(true);
+
+                try {
+                    await signInWithEmailAndPassword(auth, email, password);
+                    // onAuthStateChanged sẽ tự động xử lý phần còn lại
+                } catch (error) {
+                    console.error("Lỗi đăng nhập:", error.code, error.message);
+                    if (error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+                        loginError.textContent = "Email hoặc Mật khẩu không chính xác.";
+                    } else if (error.code === 'auth/operation-not-allowed') {
+                         loginError.textContent = "Lỗi: Đăng nhập Email/Pass chưa được Bật trên Firebase.";
+                    } else {
+                        loginError.textContent = `Lỗi: ${error.message}`;
+                    }
+                } finally {
+                    showLoading(false);
+                }
+            });
+
+            // Xử lý Đăng xuất
+            btnLogout.addEventListener('click', async () => {
+                showLoading(true);
+                try {
+                    await signOut(auth);
+                } catch (error) {
+                    console.error("Lỗi đăng xuất:", error);
+                    showModal("Lỗi", "Đăng xuất thất bại.");
+                } finally {
+                    showLoading(false);
+                }
+            });
+            
+            // === QUẢN LÝ TAB ===
+            const tabButtons = document.querySelectorAll('.tab-btn');
+            const tabContents = document.querySelectorAll('.tab-content');
+
+            const switchTab = (tabId) => {
+                tabContents.forEach(content => {
+                    content.classList.toggle('hidden', content.id !== tabId);
+                });
+                tabButtons.forEach(button => {
+                    const isTarget = button.dataset.tab === tabId;
+                    button.classList.toggle('border-blue-500', isTarget);
+                    button.classList.toggle('text-blue-600', isTarget);
+                    button.classList.toggle('border-transparent', !isTarget);
+                    button.classList.toggle('text-gray-500', !isTarget);
+                });
+            };
+
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    // Chỉ admin mới được chuyển tab (Lễ tân bị khóa ở Ghi Danh)
+                    if (currentUserRole === 'admin') {
+                        switchTab(button.dataset.tab);
+                    }
+                });
+            });
+
+            // === TẢI DỮ LIỆU BAN ĐẦU ===
+            const loadInitialData = () => {
+                loadHLVData();
+                loadHocVienData();
+                loadSettings();
+                setupStatistics();
+                setupReportFilters();
+            };
+            
+            // 1. Tải HLV (cache)
+            const loadHLVData = () => {
+                // Sử dụng appId từ config đã hardcode
+                const hlvCollection = collection(db, `artifacts/${appId}/public/data/hlv`);
+                const q = query(hlvCollection); // Không cần orderBy vì ta sẽ sort bằng JS
+                
+                onSnapshot(q, (snapshot) => {
+                    globalHlvList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    // Sort bằng JS theo thứ tự ưu tiên
+                    globalHlvList.sort((a, b) => (a.thuTuUuTien || 99) - (b.thuTuUuTien || 99));
+                    
+                    console.log("Đã tải HLV List:", globalHlvList);
+                    renderHLVTable(); // Cập nhật bảng HLV
+                    updateHlvChiDinhDropdown(); // Cập nhật dropdown
+                }, (error) => {
+                    console.error("Lỗi khi tải HLV:", error);
+                    showModal("Lỗi", "Không thể tải danh sách HLV. Kiểm tra 'Rules' của Firestore.");
+                });
+            };
+            
+            // 2. Tải Học Viên (cache)
+            const loadHocVienData = () => {
+                const hocVienCollection = collection(db, `artifacts/${appId}/public/data/hocvien`);
+                
+                onSnapshot(hocVienCollection, (snapshot) => {
+                    globalHocVienList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    console.log("Đã tải Học Viên List:", globalHocVienList.length);
+                    renderHLVTable(); // Tính lại số HV đang dạy
+                    setupStatistics(); // Tính lại thống kê
+                    renderTodayTable(); // Tính lại bảng hôm nay
+                }, (error) => {
+                    console.error("Lỗi khi tải Học Viên:", error);
+                    showModal("Lỗi", "Không thể tải danh sách học viên.");
+                });
+            };
+            
+            // 3. Tải Cài Đặt
+            const loadSettings = async () => {
+                try {
+                    const settingDocRef = doc(db, `artifacts/${appId}/public/data/app_config/settings`);
+                    const docSnap = await getDoc(settingDocRef);
+                    if (docSnap.exists()) {
+                        globalSettings = docSnap.data();
+                        console.log("Đã tải Cài đặt:", globalSettings);
+                        // Đổ dữ liệu vào form Cài đặt
+                        document.getElementById('setting-hba').value = globalSettings.hba;
+                        document.getElementById('setting-hlv').value = globalSettings.hlv;
+                        document.getElementById('setting-thue').value = globalSettings.thue;
+                        // Cập nhật tiêu đề bảng Báo Cáo
+                        document.getElementById('th-hba').textContent = `HBA Nhận (${globalSettings.hba}%)`;
+                        document.getElementById('th-hlv').textContent = `Tổng Hoa Hồng HLV (${globalSettings.hlv}%)`;
+                        document.getElementById('th-thue').textContent = `Thuế TNCN (${globalSettings.thue}%)`;
+                    } else {
+                        console.warn("Chưa có cài đặt. Sử dụng mặc định.");
+                        // Có thể tự động tạo cài đặt mặc định ở đây
+                    }
+                } catch (error) {
+                    console.error("Lỗi khi tải Cài đặt:", error);
+                }
+            };
+
+            // === TAB GHI DANH ===
+
+            // Xử lý thay đổi Gói học / Ca học
+            document.getElementById('goiHoc').addEventListener('change', updateHocPhiVaHLV);
+            document.getElementById('caHoc').addEventListener('change', updateHocPhiVaHLV);
+            document.getElementById('nhomTuoi').addEventListener('change', updateHocPhiVaHLV);
+            document.getElementById('loaiHD').addEventListener('change', updateHocPhiVaHLV);
+
+            async function updateHocPhiVaHLV() {
+                const goi = document.getElementById('goiHoc').value;
+                const ca = document.getElementById('caHoc').value;
+                const nhom = document.getElementById('nhomTuoi').value;
+                const loai = document.getElementById('loaiHD').value;
+
+                const hocPhiInput = document.getElementById('hocPhi');
+                const hocPhiTuDong = document.getElementById('hocPhiTuDong');
+                
+                let hocPhi = 0;
+                
+                // 1. Cập nhật học phí
+                if (goi === "12b") {
+                    hocPhi = 1500000;
+                    hocPhiInput.value = hocPhi;
+                    hocPhiInput.disabled = true;
+                } else if (goi === "24b") {
+                    hocPhi = 3000000;
+                    hocPhiInput.value = hocPhi;
+                    hocPhiInput.disabled = true;
+                } else if (goi === "khac") {
+                    hocPhiInput.value = "";
+                    hocPhiInput.disabled = false;
+                    hocPhiInput.focus();
+                } else {
+                    hocPhiInput.value = "";
+                    hocPhiInput.disabled = true;
+                }
+                hocPhiTuDong.textContent = formatCurrency(hocPhi);
+                
+                // 2. Cập nhật HLV (nếu không phải "Đặc Biệt")
+                const hlvTuDong = document.getElementById('hlvTuDong');
+                if (loai === 'DacBiet') {
+                    hlvTuDong.textContent = "Hợp đồng Đặc Biệt";
+                    hlvTuDong.classList.remove("text-blue-600");
+                    hlvTuDong.classList.add("text-gray-500");
+                    return;
+                }
+                
+                hlvTuDong.classList.add("text-blue-600");
+                hlvTuDong.classList.remove("text-gray-500");
+
+                if (ca && nhom) {
+                    showLoading(true);
+                    try {
+                        const hlv = await timHLVPhuHop(ca, nhom);
+                        hlvTuDong.textContent = hlv ? hlv.ten : "Không tìm thấy HLV";
+                    } catch (error) {
+                        console.error("Lỗi tìm HLV:", error);
+                        hlvTuDong.textContent = "Lỗi";
+                        showModal("Lỗi Tìm HLV", error.message);
+                    } finally {
+                        showLoading(false);
+                    }
+                } else {
+                    hlvTuDong.textContent = "Vui lòng chọn Ca & Nhóm tuổi";
+                }
+            }
+            
+            // Thuật toán Lọc 3 Vòng (Giai đoạn 1.5)
+            async function timHLVPhuHop(caHoc, nhomTuoi) {
+                // Lọc HLV trong ca này và sort theo ưu tiên
+                const hlvCaNay = globalHlvList.filter(h => h.caDay === caHoc)
+                                           .sort((a, b) => (a.thuTuUuTien || 99) - (b.thuTuUuTien || 99));
+
+                if (hlvCaNay.length === 0) {
+                    throw new Error("Không có HLV nào dạy ca này.");
+                }
+                
+                // Lấy TẤT CẢ học viên (loại "Thường") CÒN HẠN, thuộc ca này, từ cache
+                const today = getVNToday();
+                today.setHours(0, 0, 0, 0); // Chuẩn hóa về đầu ngày
+                
+                const hocVienActiveThangNay = globalHocVienList.filter(hv => {
+                    // Chỉ tính HV "Thường"
+                    if (hv.loaiHD !== "Thuong" || hv.caHoc !== caHoc) {
+                        return false;
+                    }
+                    // Nếu không có ngày hết hạn (gói khác, dữ liệu cũ), coi như không active
+                    if (!hv.ngayHetHan) {
+                        return false;
+                    }
+                    // Còn hạn (ngày hết hạn > hôm nay)
+                    return hv.ngayHetHan.toDate() > today;
+                });
+                
+                // 2. Tính toán chỉ số cho từng HLV (trong ca này)
+                let stats = [];
+                for (const hlv of hlvCaNay) {
+                    // Lọc HV của HLV này từ danh sách đã tải
+                    const hocVienCuaHLV = hocVienActiveThangNay.filter(hv => hv.hlvId === hlv.id);
+                    
+                    const totalCount = hocVienCuaHLV.length;
+                    const nhom6_8_Count = hocVienCuaHLV.filter(hv => hv.nhomTuoi === '6-8').length;
+                    const nhomTren8_Count = hocVienCuaHLV.filter(hv => hv.nhomTuoi === 'Tren8').length;
+
+                    stats.push({
+                        hlv: hlv,
+                        totalCount,
+                        nhom6_8_Count,
+                        nhomTren8_Count
+                    });
+                }
+                
+                // 3. Bắt đầu Lọc 3 Vòng
+                
+                // Vòng 1: Lọc theo totalCount ít nhất
+                const minTotalCount = Math.min(...stats.map(s => s.totalCount));
+                let vong1 = stats.filter(s => s.totalCount === minTotalCount);
+                console.log("Vòng 1 (Tổng HV ít nhất):", vong1.map(s => s.hlv.ten));
+                
+                if (vong1.length === 1) {
+                    return vong1[0].hlv; // Tìm thấy duy nhất
+                }
+
+                // Vòng 2: Lọc theo nhóm tuổi đăng ký ít nhất
+                let vong2 = [];
+                if (nhomTuoi === '6-8') {
+                    const minNhomCount = Math.min(...vong1.map(s => s.nhom6_8_Count));
+                    vong2 = vong1.filter(s => s.nhom6_8_Count === minNhomCount);
+                } else { // 'Tren8'
+                    const minNhomCount = Math.min(...vong1.map(s => s.nhomTren8_Count));
+                    vong2 = vong1.filter(s => s.nhomTren8_Count === minNhomCount);
+                }
+                console.log("Vòng 2 (Nhóm tuổi ít nhất):", vong2.map(s => s.hlv.ten));
+
+                if (vong2.length === 1) {
+                    return vong2[0].hlv; // Tìm thấy duy nhất
+                }
+
+                // Vòng 3: Lọc theo thứ tự ưu tiên (đã sort từ đầu)
+                // Do hlvCaNay đã sort, nên mảng stats, vong1, vong2 cũng đã sort
+                // Chúng ta chỉ cần lấy người đầu tiên
+                const hlvChon = vong2[0].hlv;
+                console.log("Vòng 3 (Ưu tiên):", hlvChon.ten);
+                return hlvChon;
+            }
+            
+            // Quản lý checkbox Chỉ định HLV
+            document.getElementById('chk-chi-dinh').addEventListener('change', (e) => {
+                const isChecked = e.target.checked;
+                document.getElementById('chi-dinh-container').classList.toggle('hidden', !isChecked);
+                document.getElementById('hlv-auto-box').classList.toggle('hidden', isChecked);
+                // Cập nhật dropdown nếu nó đang hiển thị
+                if (isChecked) {
+                    updateHlvChiDinhDropdown();
+                }
+            });
+
+            function updateHlvChiDinhDropdown() {
+                const select = document.getElementById('hlvChiDinh');
+                const caHoc = document.getElementById('caHoc').value;
+                select.innerHTML = '<option value="">-- Chọn HLV Chỉ Định --</option>';
+                
+                const hlvTrongCa = globalHlvList.filter(hlv => hlv.caDay === caHoc);
+                
+                if (hlvTrongCa.length === 0) {
+                     select.innerHTML = '<option value="">-- Không có HLV trong ca này --</option>';
+                }
+                
+                hlvTrongCa.forEach(hlv => {
+                    const option = document.createElement('option');
+                    option.value = hlv.id;
+                    option.textContent = `${hlv.ten} (Ưu tiên: ${hlv.thuTuUuTien})`;
+                    select.appendChild(option);
+                });
+            }
+            
+            // Xử lý Ghi Danh
+            ghiDanhForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                
+                if (currentUserRole === null) {
+                    showModal("Lỗi", "Không thể xác định quyền người dùng. Vui lòng đăng nhập lại.");
+                    return;
+                }
+                
+                showLoading(true);
+                
+                try {
+                    const tenHV = ghiDanhForm.tenHV.value;
+                    const dienThoai = ghiDanhForm.dienThoai.value;
+                    const maTheHV = ghiDanhForm.maTheHV.value;
+                    const soPhieuThu = ghiDanhForm.soPhieuThu.value;
+                    const goiHoc = ghiDanhForm.goiHoc.value;
+                    const caHoc = ghiDanhForm.caHoc.value;
+                    const nhomTuoi = ghiDanhForm.nhomTuoi.value;
+                    const loaiHD = ghiDanhForm.loaiHD.value;
+                    const thanhToan = ghiDanhForm.thanhToan.value;
+                    const ghiChu = ghiDanhForm.ghiChu.value;
+                    const hocPhi = parseFloat(ghiDanhForm.hocPhi.value) || 0;
+                    
+                    if (goiHoc === 'khac' && hocPhi <= 0) {
+                        throw new Error("Vui lòng nhập học phí cho Gói Khác.");
+                    }
+                    
+                    let hlvId = null;
+                    let hlvTen = null;
+                    
+                    const chiDinhChecked = document.getElementById('chk-chi-dinh').checked;
+                    
+                    if (currentUserRole === 'admin' && chiDinhChecked) {
+                        // Admin chỉ định thủ công
+                        hlvId = document.getElementById('hlvChiDinh').value;
+                        if (!hlvId) {
+                            throw new Error("Vui lòng chọn HLV chỉ định.");
+                        }
+                        const hlv = globalHlvList.find(h => h.id === hlvId);
+                        hlvTen = hlv ? hlv.ten : "N/A";
+                        
+                    } else if (loaiHD === 'Thuong') {
+                        // Lễ tân hoặc Admin chạy tự động
+                        const hlv = await timHLVPhuHop(caHoc, nhomTuoi);
+                        if (!hlv) {
+                            throw new Error("Không thể tự động tìm HLV. Vui lòng kiểm tra cài đặt.");
+                        }
+                        hlvId = hlv.id;
+                        hlvTen = hlv.ten;
+                    } else {
+                        // Hợp đồng đặc biệt
+                        hlvId = null;
+                        hlvTen = "HĐ Đặc Biệt";
+                    }
+                    
+                    // TÍNH NGÀY HẾT HẠN
+                    let ngayHetHan = null;
+                    const homNay = getVNToday();
+                    if (goiHoc === '12b') {
+                        ngayHetHan = Timestamp.fromDate(new Date(homNay.setDate(homNay.getDate() + 90)));
+                    } else if (goiHoc === '24b') {
+                        ngayHetHan = Timestamp.fromDate(new Date(homNay.setDate(homNay.getDate() + 180)));
+                    }
+                    // Gói 'khac' sẽ có ngayHetHan = null
+
+                    const hocVienData = {
+                        tenHV, dienThoai, maTheHV, soPhieuThu, goiHoc, caHoc, nhomTuoi,
+                        loaiHD, hlvId, hlvTen,
+                        hocPhi, thanhToan, ghiChu,
+                        ngayGhiDanh: Timestamp.now(), // Thêm Timestamp
+                        ngayHetHan: ngayHetHan, // Thêm ngày hết hạn
+                        userId: currentUserId // Lưu ai đã thêm
+                    };
+                    
+                    // Lưu vào Firestore
+                    const hocVienCollection = collection(db, `artifacts/${appId}/public/data/hocvien`);
+                    await addDoc(hocVienCollection, hocVienData);
+
+                    showModal("Thành công", `Đã ghi danh thành công học viên <b>${tenHV}</b>.<br>HLV phụ trách: <b>${hlvTen}</b>`);
+                    ghiDanhForm.reset();
+                    // Reset các giá trị tự động
+                    document.getElementById('hocPhiTuDong').textContent = "0 VNĐ";
+                    document.getElementById('hlvTuDong').textContent = "Vui lòng chọn Ca & Nhóm tuổi";
+                    document.getElementById('chi-dinh-container').classList.add('hidden');
+                    document.getElementById('hlv-auto-box').classList.remove('hidden');
+
+                } catch (error) {
+                    console.error("Lỗi Ghi Danh:", error);
+                    showModal("Lỗi", error.message);
+                } finally {
+                    showLoading(false);
+                }
+            });
+            
+            // Xử lý In Phiếu
+            document.getElementById('btn-print-phieu').addEventListener('click', () => {
+                 try {
+                    // 1. Lấy dữ liệu từ form
+                    const tenHV = ghiDanhForm.tenHV.value || "Chưa nhập";
+                    const dienThoai = ghiDanhForm.dienThoai.value || "Chưa nhập";
+                    const soPhieuThu = ghiDanhForm.soPhieuThu.value || "Chưa nhập";
+                    const goiHoc = ghiDanhForm.goiHoc.options[ghiDanhForm.goiHoc.selectedIndex]?.text || "Chưa chọn";
+                    const caHoc = ghiDanhForm.caHoc.options[ghiDanhForm.caHoc.selectedIndex]?.text || "Chưa chọn";
+                    const nhomTuoi = ghiDanhForm.nhomTuoi.options[ghiDanhForm.nhomTuoi.selectedIndex]?.text || "Chưa chọn";
+                    const thanhToan = ghiDanhForm.thanhToan.options[ghiDanhForm.thanhToan.selectedIndex]?.text || "Chưa chọn";
+                    const ghiChu = ghiDanhForm.ghiChu.value || "";
+                    
+                    let hocPhi = parseFloat(ghiDanhForm.hocPhi.value) || 0;
+                    if (ghiDanhForm.goiHoc.value === '12b') hocPhi = 1500000;
+                    if (ghiDanhForm.goiHoc.value === '24b') hocPhi = 3000000;
+                    
+                    let hlvTen = "N/A";
+                    const chiDinhChecked = document.getElementById('chk-chi-dinh').checked;
+                    if (currentUserRole === 'admin' && chiDinhChecked) {
+                         hlvTen = ghiDanhForm.hlvChiDinh.options[ghiDanhForm.hlvChiDinh.selectedIndex]?.text || "Chưa chọn HLV";
+                         hlvTen = hlvTen.split(' (')[0]; // Lấy tên
+                    } else {
+                        hlvTen = document.getElementById('hlvTuDong').textContent;
+                    }
+                    
+                    // 2. Đổ dữ liệu vào phiếu in
+                    document.getElementById('print-ngay').textContent = getVNToday().toLocaleDateString('vi-VN');
+                    document.getElementById('print-ten').textContent = tenHV;
+                    document.getElementById('print-sdt').textContent = dienThoai;
+                    document.getElementById('print-goi').textContent = goiHoc;
+                    document.getElementById('print-ca').textContent = caHoc;
+                    document.getElementById('print-tuoi').textContent = nhomTuoi;
+                    document.getElementById('print-hlv').textContent = hlvTen;
+                    document.getElementById('print-hocphi').textContent = formatCurrency(hocPhi);
+                    document.getElementById('print-hinhthuc').textContent = thanhToan;
+                    document.getElementById('print-sophieu').textContent = soPhieuThu;
+                    document.getElementById('print-ghichu').textContent = ghiChu;
+
+                    // 3. Gọi lệnh in
+                    document.body.classList.add("print-phieu");
+                    window.print();
+                    document.body.classList.remove("print-phieu");
+                    
+                } catch (error) {
+                    console.error("Lỗi In Phiếu:", error);
+                    showModal("Lỗi", "Không thể chuẩn bị phiếu in. Vui lòng thử lại.");
+                }
+            });
+
+            // === TAB QUẢN LÝ HLV ===
+            
+            // Render bảng HLV
+            const renderHLVTable = () => {
+                const tbody = document.getElementById('hlv-table-body');
+                if (!tbody) return; // Tab có thể bị ẩn
+                
+                if (globalHlvList.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-500">Chưa có HLV.</td></tr>`;
+                    return;
+                }
+                
+                const today = getVNToday();
+                today.setHours(0, 0, 0, 0); // Chuẩn hóa
+                
+                // Tính số HV đang dạy
+                const hocVienActive = globalHocVienList.filter(hv => 
+                    hv.hlvId && 
+                    hv.ngayHetHan && 
+                    hv.ngayHetHan.toDate() > today
+                );
+                
+                const hlvCounts = hocVienActive.reduce((acc, hv) => {
+                    acc[hv.hlvId] = (acc[hv.hlvId] || 0) + 1;
+                    return acc;
+                }, {});
+
+                tbody.innerHTML = globalHlvList.map(hlv => `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-2">${hlv.ten}</td>
+                        <td class="p-2">${hlv.caDay === 'Sang' ? 'Sáng' : 'Chiều'}</td>
+                        <td class="p-2">${hlv.thuTuUuTien}</td>
+                        <td class="p-2 font-medium">${hlvCounts[hlv.id] || 0}</td>
+                        <td class="p-2 space-x-2">
+                            <button class="text-blue-600 hover:text-blue-800 font-medium btn-edit-hlv" data-id="${hlv.id}">Sửa</button>
+                            <button class="text-red-600 hover:text-red-800 font-medium btn-delete-hlv" data-id="${hlv.id}">Xóa</button>
+                        </td>
+                    </tr>
+                `).join('');
+            };
+            
+            // Xử lý Thêm/Sửa HLV
+            hlvForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showLoading(true);
+                
+                const hlvData = {
+                    ten: hlvForm.hlvTen.value,
+                    caDay: hlvForm.hlvCaDay.value,
+                    thuTuUuTien: parseInt(hlvForm.hlvUuTien.value)
+                };
+                
+                try {
+                    if (currentHLVId) {
+                        // Cập nhật
+                        const hlvDocRef = doc(db, `artifacts/${appId}/public/data/hlv`, currentHLVId);
+                        await updateDoc(hlvDocRef, hlvData);
+                        showModal("Thành công", "Đã cập nhật HLV.");
+                    } else {
+                        // Thêm mới
+                        const hlvCollection = collection(db, `artifacts/${appId}/public/data/hlv`);
+                        await addDoc(hlvCollection, hlvData);
+                        showModal("Thành công", "Đã thêm HLV mới.");
+                    }
+                    resetHLVForm();
+                } catch (error) {
+                    console.error("Lỗi lưu HLV:", error);
+                    showModal("Lỗi", "Không thể lưu HLV.");
+                } finally {
+                    showLoading(false);
+                }
+            });
+            
+            // Nút Hủy Sửa HLV
+            document.getElementById('btn-cancel-edit').addEventListener('click', resetHLVForm);
+
+            function resetHLVForm() {
+                hlvForm.reset();
+                currentHLVId = null;
+                document.getElementById('hlvId').value = "";
+                document.getElementById('btn-submit-hlv').textContent = "Thêm/Cập nhật HLV";
+                document.getElementById('btn-cancel-edit').classList.add('hidden');
+            }
+
+            // Click Sửa/Xóa HLV (dùng event delegation)
+            document.getElementById('hlv-table-body').addEventListener('click', async (e) => {
+                const target = e.target;
+                
+                // Sửa HLV
+                if (target.classList.contains('btn-edit-hlv')) {
+                    const id = target.dataset.id;
+                    const hlv = globalHlvList.find(h => h.id === id);
+                    if (hlv) {
+                        hlvForm.hlvTen.value = hlv.ten;
+                        hlvForm.hlvCaDay.value = hlv.caDay;
+                        hlvForm.hlvUuTien.value = hlv.thuTuUuTien;
+                        document.getElementById('hlvId').value = id;
+                        currentHLVId = id;
+                        
+                        document.getElementById('btn-submit-hlv').textContent = "Cập nhật HLV";
+                        document.getElementById('btn-cancel-edit').classList.remove('hidden');
+                        hlvForm.hlvTen.focus();
+                    }
+                }
+                
+                // Xóa HLV
+                if (target.classList.contains('btn-delete-hlv')) {
+                    const id = target.dataset.id;
+                    const hlv = globalHlvList.find(h => h.id === id);
+                    
+                    // TẠO MODAL XÁC NHẬN (chưa làm, dùng confirm tạm)
+                    if (confirm(`Bạn có chắc muốn xóa HLV "${hlv.ten}"? Hành động này không thể hoàn tác.`)) {
+                        showLoading(true);
+                        try {
+                            const hlvDocRef = doc(db, `artifacts/${appId}/public/data/hlv`, id);
+                            await deleteDoc(hlvDocRef);
+                            showModal("Thành công", "Đã xóa HLV.");
+                        } catch (error) {
+                            console.error("Lỗi xóa HLV:", error);
+                            showModal("Lỗi", "Không thể xóa HLV.");
+                        } finally {
+                            showLoading(false);
+                        }
+                    }
+                }
+            });
+            
+            // === TAB BÁO CÁO DOANH THU ===
+            
+            // Cài đặt bộ lọc ngày/tháng
+            function setupReportFilters() {
+                const today = getVNToday();
+                const year = today.getFullYear();
+                const month = today.getMonth() + 1; // 1-12
+                const date = today.toISOString().split('T')[0];
+                
+                document.getElementById('reportYear').value = year;
+                document.getElementById('reportDate').value = date;
+                document.getElementById('reportStart').value = date;
+                document.getElementById('reportEnd').value = date;
+                
+                const monthSelect = document.getElementById('reportMonth');
+                monthSelect.innerHTML = '';
+                for (let i = 1; i <= 12; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Tháng ${i}`;
+                    if (i === month) option.selected = true;
+                    monthSelect.appendChild(option);
+                }
+                
+                // Ẩn/hiện bộ lọc
+                document.getElementById('reportType').addEventListener('change', (e) => {
+                    const type = e.target.value;
+                    document.getElementById('filter-month').style.display = type === 'month' ? 'grid' : 'none';
+                    document.getElementById('filter-date').style.display = type === 'date' ? 'block' : 'none';
+                    document.getElementById('filter-range').style.display = type === 'range' ? 'grid' : 'none';
+                });
+                // Kích hoạt 1 lần để cài đặt đúng
+                document.getElementById('reportType').dispatchEvent(new Event('change'));
+            }
+            
+            // Xử lý xem Báo Cáo
+            reportForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showLoading(true);
+                
+                const type = reportForm.reportType.value;
+                let start, end;
+                const today = getVNToday();
+                
+                let title = "BÁO CÁO DOANH THU";
+
+                try {
+                    if (type === 'today') {
+                        start = new Date(today.setHours(0, 0, 0, 0));
+                        end = new Date(getVNToday().setHours(23, 59, 59, 999));
+                        title += ` (Hôm nay: ${formatDate(Timestamp.fromDate(start))})`;
+                    } else if (type === 'month') {
+                        const month = parseInt(reportForm.reportMonth.value);
+                        const year = parseInt(reportForm.reportYear.value);
+                        start = new Date(year, month - 1, 1);
+                        end = new Date(year, month, 0, 23, 59, 59, 999);
+                        title += ` (Tháng ${month}/${year})`;
+                    } else if (type === 'date') {
+                        const date = new Date(reportForm.reportDate.value);
+                        start = new Date(new Date(date).setHours(0, 0, 0, 0));
+                        end = new Date(new Date(date).setHours(23, 59, 59, 999));
+                        title += ` (Ngày: ${formatDate(Timestamp.fromDate(start))})`;
+                    } else if (type === 'range') {
+                        start = new Date(new Date(reportForm.reportStart.value).setHours(0, 0, 0, 0));
+                        end = new Date(new Date(reportForm.reportEnd.value).setHours(23, 59, 59, 999));
+                        title += ` (Từ ${formatDate(Timestamp.fromDate(start))} đến ${formatDate(Timestamp.fromDate(end))})`;
+                    }
+
+                    if (start > end) {
+                        throw new Error("Ngày bắt đầu không thể lớn hơn ngày kết thúc.");
+                    }
+                    
+                    document.getElementById('report-title-print').textContent = title;
+
+                    // Query dữ liệu
+                    const hocVienCollection = collection(db, `artifacts/${appId}/public/data/hocvien`);
+                    const q = query(hocVienCollection,
+                        where("ngayGhiDanh", ">=", Timestamp.fromDate(start)),
+                        where("ngayGhiDanh", "<=", Timestamp.fromDate(end))
+                    );
+
+                    const snapshot = await getDocs(q);
+                    const hocVienList = snapshot.docs.map(d => d.data());
+                    
+                    renderReportTable(hocVienList);
+                    
+                } catch (error) {
+                    console.error("Lỗi xem báo cáo:", error);
+                    showModal("Lỗi Báo Cáo", error.message);
+                } finally {
+                    showLoading(false);
+                }
+            });
+            
+            // Render bảng báo cáo
+            function renderReportTable(hocVienList) {
+                const tbody = document.getElementById('report-table-body');
+                const tfoot = document.getElementById('report-table-foot');
+                
+                if (hocVienList.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-gray-500">Không có dữ liệu trong khoảng thời gian này.</td></tr>`;
+                    tfoot.innerHTML = '';
+                    return;
+                }
+                
+                // Nhóm theo HLV
+                const reportData = {};
+                
+                hocVienList.forEach(hv => {
+                    const hlvId = hv.hlvId || 'none';
+                    const hlvTen = hv.hlvTen || 'HĐ Đặc Biệt/Khác';
+                    
+                    if (!reportData[hlvId]) {
+                        reportData[hlvId] = {
+                            ten: hlvTen,
+                            soHV: 0,
+                            tongDoanhThu: 0
+                        };
+                    }
+                    
+                    reportData[hlvId].soHV += 1;
+                    reportData[hlvId].tongDoanhThu += hv.hocPhi;
+                });
+                
+                let totalHV = 0;
+                let totalDoanhThu = 0;
+                let totalHBA = 0;
+                let totalHLV = 0;
+                let totalThue = 0;
+                let totalThucNhan = 0;
+
+                const p_hba = globalSettings.hba / 100;
+                const p_hlv = globalSettings.hlv / 100;
+                const p_thue = globalSettings.thue / 100;
+                
+                // Sắp xếp HLV theo tên
+                const sortedData = Object.values(reportData).sort((a, b) => a.ten.localeCompare(b.ten));
+
+                tbody.innerHTML = sortedData.map(data => {
+                    const doanhThu = data.tongDoanhThu;
+                    const hbaNhan = doanhThu * p_hba;
+                    const hoaHongHLV = doanhThu * p_hlv;
+                    const thueTNCN = hoaHongHLV * p_thue;
+                    const hlvThucNhan = hoaHongHLV - thueTNCN;
+
+                    // Cộng tổng
+                    totalHV += data.soHV;
+                    totalDoanhThu += doanhThu;
+                    totalHBA += hbaNhan;
+                    totalHLV += hoaHongHLV;
+                    totalThue += thueTNCN;
+                    totalThucNhan += hlvThucNhan;
+
+                    return `
+                        <tr class="hover:bg-gray-50">
+                            <td class="p-2 font-medium">${data.ten}</td>
+                            <td class="p-2">${data.soHV}</td>
+                            <td class="p-2 text-right">${formatCurrency(doanhThu)}</td>
+                            <td class="p-2 text-right">${formatCurrency(hbaNhan)}</td>
+                            <td class="p-2 text-right">${formatCurrency(hoaHongHLV)}</td>
+                            <td class="p-2 text-right">${formatCurrency(thueTNCN)}</td>
+                            <td class="p-2 text-right font-semibold">${formatCurrency(hlvThucNhan)}</td>
+                        </tr>
+                    `;
+                }).join('');
+                
+                // Dòng Tổng cộng
+                tfoot.innerHTML = `
+                    <tr>
+                        <td class="p-2 text-left">TỔNG CỘNG</td>
+                        <td class="p-2">${totalHV}</td>
+                        <td class="p-2 text-right">${formatCurrency(totalDoanhThu)}</td>
+                        <td class="p-2 text-right">${formatCurrency(totalHBA)}</td>
+                        <td class="p-2 text-right">${formatCurrency(totalHLV)}</td>
+                        <td class="p-2 text-right">${formatCurrency(totalThue)}</td>
+                        <td class="p-2 text-right">${formatCurrency(totalThucNhan)}</td>
+                    </tr>
+                `;
+            }
+            
+            // In Báo Cáo
+            document.getElementById('btn-print-report').addEventListener('click', () => {
+                 document.getElementById('report-title-print').style.visibility = 'visible';
+                 document.body.classList.add("print-bao-cao");
+                 window.print();
+                 document.body.classList.remove("print-bao-cao");
+                 document.getElementById('report-title-print').style.visibility = 'hidden';
+            });
+            
+            // Xuất Excel Báo Cáo
+            document.getElementById('btn-export-report').addEventListener('click', () => {
+                try {
+                    const table = document.querySelector('#report-table-container table');
+                    if (!table) {
+                        throw new Error("Không có dữ liệu báo cáo để xuất.");
+                    }
+                    const wb = XLSX.utils.table_to_book(table, { sheet: "BaoCaoDoanhThu" });
+                    const title = document.getElementById('report-title-print').textContent;
+                    const filename = `${title.replace(/ /g, '_').replace(/:|\//g, '-')}.xlsx`;
+                    XLSX.writeFile(wb, filename);
+                } catch (error) {
+                    console.error("Lỗi xuất Excel:", error);
+                    showModal("Lỗi", error.message);
+                }
+            });
+            
+            // === TAB CÀI ĐẶT ===
+            
+            settingsForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showLoading(true);
+                
+                const hba = parseFloat(document.getElementById('setting-hba').value);
+                const hlv = parseFloat(document.getElementById('setting-hlv').value);
+                const thue = parseFloat(document.getElementById('setting-thue').value);
+                
+                if (hba + hlv !== 100) {
+                    showModal("Lỗi", "Tổng tỷ lệ HBA và HLV phải bằng 100%.");
+                    showLoading(false);
+                    return;
+                }
+                
+                const settingsData = { hba, hlv, thue };
+                
+                try {
+                    const settingDocRef = doc(db, `artifacts/${appId}/public/data/app_config/settings`);
+                    await setDoc(settingDocRef, settingsData);
+                    globalSettings = settingsData; // Cập nhật cache
+                    loadSettings(); // Tải lại để cập nhật UI
+                    showModal("Thành công", "Đã lưu cài đặt tỷ lệ.");
+                } catch (error) {
+                    console.error("Lỗi lưu Cài đặt:", error);
+                    showModal("Lỗi", "Không thể lưu cài đặt.");
+                } finally {
+                    showLoading(false);
+                }
+            });
+
+            // === TAB IMPORT DỮ LIỆU ===
+            
+            const fileImport = document.getElementById('fileImport');
+            const btnStartImport = document.getElementById('btn-start-import');
+            const importLog = document.getElementById('import-log');
+
+            btnStartImport.addEventListener('click', async () => {
+                if (!fileImport.files || fileImport.files.length === 0) {
+                    showModal("Lỗi", "Vui lòng chọn một file Excel.");
+                    return;
+                }
+
+                const file = fileImport.files[0];
+                showLoading(true);
+                importLog.innerHTML = "";
+                importLog.classList.remove('hidden');
+                let successCount = 0;
+                let errorCount = 0;
+                
+                const log = (message, isError = false) => {
+                    const p = document.createElement('p');
+                    p.textContent = message;
+                    p.className = isError ? 'text-red-600' : 'text-green-600';
+                    importLog.appendChild(p);
+                    importLog.scrollTop = importLog.scrollHeight;
+                };
+
+                try {
+                    const data = await file.arrayBuffer();
+                    const workbook = XLSX.read(data);
+                    const sheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[sheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
+                    
+                    if (json.length === 0) {
+                        throw new Error("File Excel không có dữ liệu.");
+                    }
+                    
+                    // Lấy HLV đã sort theo ưu tiên
+                    const sortedHLVs = [...globalHlvList].sort((a, b) => (a.thuTuUuTien || 99) - (b.thuTuUuTien || 99));
+
+                    // Tạo một batch ghi
+                    const batch = writeBatch(db);
+                    const hocVienCollection = collection(db, `artifacts/${appId}/public/data/hocvien`);
+                    
+                    log(`Bắt đầu import ${json.length} học viên...`);
+
+                    for (const row of json) {
+                        try {
+                            const caHoc = row.caHoc || '';
+                            if (caHoc !== 'Sang' && caHoc !== 'Chieu') {
+                                throw new Error(`[${row.tenHV}] Ca học "${caHoc}" không hợp lệ. Chỉ chấp nhận "Sang" hoặc "Chieu".`);
+                            }
+                            
+                            // Vòng 3: Tìm HLV chỉ định hoặc HLV có ưu tiên cao nhất trong ca
+                            let hlv;
+                            if (row.hlvPhuTrach) {
+                                // Tìm HLV theo tên
+                                hlv = globalHlvList.find(h => h.ten.toLowerCase() === row.hlvPhuTrach.toLowerCase() && h.caDay === caHoc);
+                            } else {
+                                // Tìm HLV ưu tiên cao nhất trong ca (Vòng 3)
+                                hlv = sortedHLVs.find(h => h.caDay === caHoc);
+                            }
+
+                            if (!hlv) {
+                                throw new Error(`[${row.tenHV}] Không tìm thấy HLV tên là "${row.hlvPhuTrach}" hoặc không có HLV nào trong ca ${caHoc}.`);
+                            }
+                            
+                            // TÍNH NGÀY HẾT HẠN KHI IMPORT
+                            const goiHoc = row.goiHoc || '';
+                            let ngayHetHan = null;
+                            const homNayImport = getVNToday();
+                            if (goiHoc === '12b') {
+                                ngayHetHan = Timestamp.fromDate(new Date(homNayImport.setDate(homNayImport.getDate() + 90)));
+                            } else if (goiHoc === '24b') {
+                                ngayHetHan = Timestamp.fromDate(new Date(homNayImport.setDate(homNayImport.getDate() + 180)));
+                            }
+
+                            const newHocVien = {
+                                tenHV: row.tenHV || '',
+                                goiHoc: goiHoc,
+                                hocPhi: parseFloat(row.hocPhi) || 0,
+                                caHoc: caHoc,
+                                nhomTuoi: row.nhomTuoi || '',
+                                hlvId: hlv.id,
+                                hlvTen: hlv.ten,
+                                loaiHD: row.loaiHD || 'Thuong',
+                                thanhToan: row.thanhToan || 'TienMat',
+                                dienThoai: row.dienThoai || '',
+                                maTheHV: row.maTheHV || '',
+                                soPhieuThu: row.soPhieuThu || '',
+                                ghiChu: row.ghiChu || 'Imported',
+                                ngayGhiDanh: Timestamp.now(), // Gán ngày hiện tại
+                                ngayHetHan: ngayHetHan, // Thêm ngày hết hạn
+                                userId: currentUserId
+                            };
+                            
+                            // Thêm vào batch
+                            const newDocRef = doc(hocVienCollection); // Tạo ref mới
+                            batch.set(newDocRef, newHocVien);
+                            
+                            log(`Chuẩn bị: ${newHocVien.tenHV} -> ${hlv.ten}`);
+                            successCount++;
+                            
+                        } catch (rowError) {
+                            log(`Lỗi dòng: ${rowError.message}`, true);
+                            errorCount++;
+                        }
+                    }
+                    
+                    // Commit batch
+                    if (successCount > 0) {
+                        await batch.commit();
+                        log(`ĐÃ HOÀN TẤT IMPORT!`, false);
+                    } else {
+                         log(`Không có học viên nào được import.`, true);
+                    }
+                    
+                    showModal("Import Hoàn tất", `Thành công: ${successCount} <br>Thất bại: ${errorCount} <br>Vui lòng xem log chi tiết.`);
+
+                } catch (error) {
+                    console.error("Lỗi Import:", error);
+                    log(`LỖI NGHIÊM TRỌNG: ${error.message}`, true);
+                    showModal("Lỗi Import", error.message);
+                } finally {
+                    showLoading(false);
+                    fileImport.value = null; // Reset input
+                }
+            });
+            
+            // === THỐNG KÊ & BẢNG TRONG NGÀY ===
+            
+            function setupStatistics() {
+                const today = getVNToday();
+                const startOfDay = new Date(today.setHours(0, 0, 0, 0));
+                
+                const todayForWeek = getVNToday();
+                const dayOfWeek = todayForWeek.getDay(); // 0 = CN, 1 = T2
+                const diff = todayForWeek.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1); // Bắt đầu từ T2
+                const startOfWeek = new Date(todayForWeek.setDate(diff));
+                startOfWeek.setHours(0, 0, 0, 0);
+
+                const todayForMonth = getVNToday();
+                const startOfMonth = new Date(todayForMonth.getFullYear(), todayForMonth.getMonth(), 1);
+                
+                let hvHomNay = 0, dtHomNay = 0, hvTuanNay = 0, hvThangNay = 0;
+                
+                globalHocVienList.forEach(hv => {
+                    if (hv.ngayGhiDanh) {
+                        const ngayGhiDanh = hv.ngayGhiDanh.toDate();
+                        
+                        if (ngayGhiDanh >= startOfDay) {
+                            hvHomNay++;
+                            dtHomNay += hv.hocPhi;
+                        }
+                        if (ngayGhiDanh >= startOfWeek) {
+                            hvTuanNay++;
+                        }
+                        if (ngayGhiDanh >= startOfMonth) {
+                            hvThangNay++;
+                        }
+                    }
+                });
+                
+                document.getElementById('stat-hv-homnay').textContent = hvHomNay;
+                document.getElementById('stat-dt-homnay').textContent = formatCurrency(dtHomNay);
+                document.getElementById('stat-hv-tuannay').textContent = hvTuanNay;
+                document.getElementById('stat-hv-thangnay').textContent = hvThangNay;
+            }
+
+            function renderTodayTable() {
+                const today = getVNToday();
+                const startOfDay = new Date(today.setHours(0, 0, 0, 0));
+                
+                const hocVienHomNay = globalHocVienList
+                    .filter(hv => hv.ngayGhiDanh && hv.ngayGhiDanh.toDate() >= startOfDay)
+                    .sort((a, b) => b.ngayGhiDanh.toDate() - a.ngayGhiDanh.toDate()); // Mới nhất lên đầu
+                
+                const tbody = document.getElementById('today-table-body');
+                
+                if (hocVienHomNay.length === 0) {
+                     tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-500">Chưa có HV mới hôm nay.</td></tr>`;
+                     return;
+                }
+                
+                tbody.innerHTML = hocVienHomNay.map(hv => `
+                    <tr class="hover:bg-gray-50 border-b">
+                        <td class="p-2">${hv.tenHV}</td>
+                        <td class="p-2">${formatCurrency(hv.hocPhi)}</td>
+                        <td class="p-2">${hv.hlvTen || 'N/A'}</td>
+                    </tr>
+                `).join('');
+            }
+            
+            // Export Ghi Danh Trong Ngày
+            document.getElementById('btn-export-today').addEventListener('click', () => {
+                try {
+                    const table = document.querySelector('#today-table-body').parentElement;
+                    const today = getVNToday();
+                    const startOfDay = new Date(today.setHours(0, 0, 0, 0));
+                    
+                    if (!table || globalHocVienList.filter(hv => hv.ngayGhiDanh && hv.ngayGhiDanh.toDate() >= startOfDay).length === 0) {
+                        throw new Error("Không có dữ liệu để xuất.");
+                    }
+                    const wb = XLSX.utils.table_to_book(table, { sheet: "GhiDanhHomNay" });
+                    XLSX.writeFile(wb, `GhiDanhHomNay_${getVNToday().toISOString().split('T')[0]}.xlsx`);
+                } catch (error) {
+                    console.error("Lỗi xuất Excel:", error);
+                    showModal("Lỗi", error.message);
+                }
+            });
+            
+             // Gán các trình xử lý sự kiện
+            document.addEventListener('DOMContentLoaded', () => {
+                // DOMContentLoaded có thể không cần thiết vì script ở cuối body,
+                // nhưng main() đã được gọi ở ngoài rồi.
+            });
+
+        } // Kết thúc hàm main()
+
+        // Chạy ứng dụng
+        main();
+
+    </script>
+</body>
+</html>
